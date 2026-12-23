@@ -89,6 +89,14 @@ button:disabled { opacity: .6; cursor: default; }
 .slot h3 { margin: 0; font-size: 1.03rem; }
 .slot p { margin: 0; color: var(--muted); font-size: .86rem; white-space: pre-wrap; }
 .slot time { font-size: .87rem; color: var(--muted); font-weight: 720; font-variant-numeric: tabular-nums; }
+.slot-controls { display: flex; gap: 5px; justify-content: end; }
+.slot-grip { touch-action: none; cursor: grab; min-width: 40px; padding-inline: 8px; color: var(--muted); }
+.slot-grip:active { cursor: grabbing; }
+.slot.dragging { opacity: .5; }
+.slot.drop-before { box-shadow: inset 0 3px var(--cyan); }
+.slot.drop-after { box-shadow: inset 0 -3px var(--cyan); }
+#order-status { margin: 0 0 8px; }
+#order-status:empty { display: none; }
 .badge { display: inline-block; margin: 2px 5px 2px 0; border-radius: 8px; padding: 2px 8px; font-size: .74rem; font-weight: 650; background: var(--ice); color: #244f63; }
 .badge[data-reservation="unavailable"] { background: #fee8e7; color: #a4252b; }
 .badge.candidate, .unplanned .badge { background: #fff2e0; color: #875925; }
@@ -102,6 +110,10 @@ dialog::backdrop { background: #0b24369c; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: 16px; height: 16px; accent-color: var(--navy); }
 .actions { flex-wrap: wrap; justify-content: end; }
+.danger { color: #a4252b; }
+.delete-action { margin-inline-end: auto; }
+#delete-confirmation { margin-top: 10px; padding: 10px; border: 1px solid #f2c5c5; border-radius: 8px; }
+#delete-confirmation p { margin: 0 0 8px; }
 #edit-status { margin-block: 6px; color: #854826; }
 @media screen and (max-width: 620px) {
   .shell { width: calc(100% - 24px); }
@@ -134,7 +146,9 @@ dialog::backdrop { background: #0b24369c; }
   .slot time { grid-area: time; align-self: center; }
   .slot .point { grid-area: point; }
   .slot-content { grid-area: content; }
-  .slot > button { grid-area: edit; min-height: 44px; }
+  .slot-controls { grid-area: edit; }
+  .slot-controls button { min-height: 44px; }
+  .slot-grip { min-width: 44px; }
   .slot-title-row { display: flex; flex-wrap: wrap; }
   .slot h3, .slot p { word-break: keep-all; }
   .slot .map-link { min-height: 44px; }
@@ -145,7 +159,7 @@ dialog::backdrop { background: #0b24369c; }
   :root, body { background: white; }
   .trip-top { position: static; border: none; }
   .shell { width: 100%; }
-  nav, button, .account, .map-link, dialog { display: none !important; }
+  nav, button, .account, .map-link, dialog, #order-status { display: none !important; }
   #pages { display: block; transform: none !important; }
   .viewport { overflow: visible; height: auto !important; }
   .day { margin-bottom: 12px; box-shadow: none; }

@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>삿포로 겨울 여행</title>
-  <link rel="stylesheet" href="./style.css?v=reservation-green-1">
-  <script type="module" src="./app.js?v=flight-summary-1"></script>
+  <link rel="stylesheet" href="./style.css?v=organize-1">
+  <script type="module" src="./app.js?v=organize-1"></script>
 </head>
 <body>
   <header class="trip-top">
@@ -29,6 +29,7 @@
         <button id="add" type="button" class="primary" hidden>+ 일정 추가</button>
       </div>
     </div>
+    <p id="order-status" role="status" class="muted"></p>
     <div class="viewport"><div id="pages"></div></div>
   </main>
   <dialog id="editor" aria-labelledby="editor-title">
@@ -55,9 +56,17 @@
       <label class="check" for="slot-tentative"><input type="checkbox" id="slot-tentative"> 후보 일정으로 표시</label>
       <p id="edit-status" role="status"></p>
       <div class="actions">
+        <button type="button" class="danger delete-action" id="delete-slot" hidden>일정 삭제</button>
         <button type="button" id="cancel">닫기</button>
         <button type="button" id="latest" hidden>최신 일정 불러오기</button>
         <button type="submit" class="primary" id="save">공유 저장</button>
+      </div>
+      <div id="delete-confirmation" hidden>
+        <p>이 일정을 두 사람의 공유 일정에서 삭제할까요?</p>
+        <div class="actions">
+          <button type="button" id="cancel-delete">취소</button>
+          <button type="button" class="danger" id="confirm-delete">공유 일정에서 삭제</button>
+        </div>
       </div>
     </form>
   </dialog>

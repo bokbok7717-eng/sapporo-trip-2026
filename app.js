@@ -17,6 +17,10 @@ const tabs = $('date-tabs')
 const pages = $('pages')
 const editor = $('editor')
 const status = $('status')
+const orderStatus = $('order-status')
+const deleteSlot = $('delete-slot')
+const deleteConfirmation = $('delete-confirmation')
+const confirmDelete = $('confirm-delete')
 const shareButton = $('share')
 const addButton = $('add')
 const flightSection = $('flights')
@@ -39,6 +43,7 @@ let rows = new Map()
 let ready = false
 let activeDay = 0
 let edit
+let cancelDrag
 let saving = false
 let readId = 0
 let emptyMessage = '공유 링크로 열면 이 날짜의 일정을 보고 수정할 수 있어요.'
@@ -115,6 +120,10 @@ function renderFlights() {
 }
 
 function selectDay(index, focus = false) {
+  if (activeDay !== index) {
+    cancelDrag?.()
+    orderStatus.textContent = ''
+  }
   activeDay = index
   pages.style.transform = 'translateX(-' + index * 100 + '%)'
   for (const [day, panel] of panels.entries()) {
@@ -197,14 +206,16 @@ function mapLink(row, dayIndex) {
 }
 
 function render() {
+  cancelDrag?.()
   renderFlights()
-  const focused = document.activeElement?.dataset.slot
+  const focused = document.activeElement
   for (const [index, { list }] of panels.entries()) {
     const slots = Array.from(rows.values()).filter((row) => row.day_index === index)
     list.replaceChildren()
     if (!slots.length) list.append(make('li', emptyMessage, 'muted'))
     for (const row of slots) {
       const item = make('li', '', row.title ? 'slot' : 'slot unplanned')
+      item.dataset.slotId = row.id
       if (row.tentative) item.classList.add('is-tentative')
       const content = make('div', '', 'slot-content')
       const title = make('div', '', 'slot-title-row')
@@ -228,20 +239,132 @@ function render() {
       button.dataset.slot = row.id
       button.setAttribute('aria-label', (row.title || row.time_label) + ' 일정 편집')
       button.addEventListener('click', () => openEditor(rows.get(row.id)))
-      item.append(make('time', row.time_label), point, content, button)
+      const controls = make('div', '', 'slot-controls')
+      if (slots.length > 1) controls.append(makeGrip(item, row))
+      controls.append(button)
+      item.append(make('time', row.time_label), point, content, controls)
       list.append(item)
     }
   }
-  if (focused) {
+  if (focused?.dataset.slot) {
     const button = Array.from(panels[activeDay].list.querySelectorAll('button'))
-      .find((candidate) => candidate.dataset.slot === focused)
+      .find((candidate) => candidate.dataset.slot === focused.dataset.slot &&
+        candidate.classList.contains('slot-grip') === focused.classList.contains('slot-grip'))
     button?.focus()
   }
 }
 selectDay(0)
 render()
 
+function makeGrip(item, row) {
+  const grip = make('button', '⠿', 'slot-grip')
+  grip.type = 'button'
+  grip.dataset.slot = row.id
+  grip.title = '드래그하거나 위·아래 방향키로 순서 이동'
+  grip.setAttribute('aria-label', (row.title || row.time_label) + ' 순서 이동')
+  grip.setAttribute('aria-description', grip.title)
+  grip.addEventListener('keydown', (event) => {
+    const before = event.key === 'ArrowUp'
+    if (!before && event.key !== 'ArrowDown') return
+    event.preventDefault()
+    const target = before ? item.previousElementSibling : item.nextElementSibling
+    if (target) void moveSlot(row, target.dataset.slotId, before)
+  })
+  grip.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0 || saving || cancelDrag) return
+    grip.focus({ preventScroll: true })
+    grip.setPointerCapture(event.pointerId)
+    const start = event.clientY
+    let x = event.clientX
+    let y = start
+    let target
+    let before
+    let frame
+    const highlight = () => {
+      target?.classList.remove('drop-before', 'drop-after')
+      target = document.elementFromPoint(x, y)?.closest('.slot')
+      if (target === item || target?.parentElement !== item.parentElement) target = null
+      if (!target) return
+      const bounds = target.getBoundingClientRect()
+      before = y < bounds.top + bounds.height / 2
+      target.classList.add(before ? 'drop-before' : 'drop-after')
+    }
+    const scroll = () => {
+      const edge = 56
+      const delta = Math.min(0, y - edge) + Math.max(0, y - window.innerHeight + edge)
+      if (delta) {
+        window.scrollBy(0, delta / 4)
+        highlight()
+      }
+      frame = requestAnimationFrame(scroll)
+    }
+    const move = (pointer) => {
+      if (pointer.pointerId !== event.pointerId) return
+      x = pointer.clientX
+      y = pointer.clientY
+      if (!frame && Math.abs(y - start) < 5) return
+      if (!frame) {
+        item.classList.add('dragging')
+        frame = requestAnimationFrame(scroll)
+      }
+      highlight()
+    }
+    const finish = (pointer) => {
+      if (pointer.pointerId !== event.pointerId) return
+      const targetId = pointer.type === 'pointerup' ? target?.dataset.slotId : null
+      cancelDrag()
+      if (targetId) void moveSlot(row, targetId, before)
+    }
+    cancelDrag = () => {
+      cancelAnimationFrame(frame)
+      item.classList.remove('dragging')
+      target?.classList.remove('drop-before', 'drop-after')
+      grip.removeEventListener('pointermove', move)
+      grip.removeEventListener('pointerup', finish)
+      grip.removeEventListener('pointercancel', finish)
+      grip.removeEventListener('lostpointercapture', finish)
+      if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId)
+      cancelDrag = undefined
+    }
+    grip.addEventListener('pointermove', move)
+    grip.addEventListener('pointerup', finish)
+    grip.addEventListener('pointercancel', finish)
+    grip.addEventListener('lostpointercapture', finish)
+  })
+  return grip
+}
+
+async function moveSlot(row, targetId, before) {
+  if (!shareKey || saving) return
+  const current = Array.from(rows.values()).filter((slot) => slot.day_index === row.day_index)
+  const reordered = current.filter((slot) => slot.id !== row.id)
+  const index = reordered.findIndex((slot) => slot.id === targetId)
+  if (index === -1 || !current.some((slot) => slot.id === row.id)) return
+  reordered.splice(index + (before ? 0 : 1), 0, row)
+  if (reordered.every((slot, position) => current[position].id === slot.id)) return
+
+  saving = true
+  orderStatus.textContent = '일정 순서 저장 중…'
+  try {
+    const { data, error } = await requestTrip('sapporo_order_day', {
+      day_number: row.day_index,
+      ordered_slots: reordered.map(({ id, revision }) => ({ id, revision })),
+    })
+    if (error === '42501') {
+      orderStatus.textContent = ''
+      requireLink('공유 링크가 유효하지 않아요. 최신 링크를 열어 주세요.')
+      return
+    }
+    await refresh()
+    orderStatus.textContent = error ? '순서를 저장하지 못했어요. 다시 시도해 주세요.' : data ?
+      '공유 일정 순서를 저장했어요.' : '다른 기기에서 일정이 변경됐어요. 새 순서에서 다시 이동해 주세요.'
+  } finally {
+    saving = false
+  }
+}
+
 function openEditor(row) {
+  if (saving) return
   edit = row || { id: 'user-' + crypto.randomUUID(), revision: null }
   $('editor-title').textContent = row ? '일정 편집' : '일정 추가'
   $('edit-time').textContent = row?.time_label ? '현재 시간 · ' + row.time_label : ''
@@ -257,6 +380,9 @@ function openEditor(row) {
   $('reservation').value = ['confirmed', 'unavailable'].includes(row?.reservation) ? row.reservation : 'pending'
   $('edit-status').textContent = ''
   $('latest').hidden = true
+  deleteSlot.hidden = !row
+  deleteSlot.disabled = false
+  deleteConfirmation.hidden = true
   $('save').disabled = false
   $('cancel').disabled = false
   if (!editor.open) editor.showModal()
@@ -264,6 +390,55 @@ function openEditor(row) {
 
 addButton.addEventListener('click', () => openEditor())
 printButton.addEventListener('click', () => window.print())
+deleteSlot.addEventListener('click', () => {
+  deleteConfirmation.hidden = false
+  $('cancel-delete').focus()
+})
+$('cancel-delete').addEventListener('click', () => {
+  deleteConfirmation.hidden = true
+  deleteSlot.focus()
+})
+confirmDelete.addEventListener('click', async () => {
+  if (!shareKey || !edit || edit.revision === null || saving) return
+  saving = true
+  confirmDelete.disabled = true
+  $('cancel-delete').disabled = true
+  $('cancel').disabled = true
+  $('save').disabled = true
+  $('edit-status').textContent = '공유 일정에서 삭제 중…'
+  try {
+    const { data, error } = await requestTrip('sapporo_delete_slot', {
+      slot_id: edit.id, expected_revision: edit.revision,
+    })
+    if (error === '42501') {
+      requireLink('공유 링크가 유효하지 않아요. 최신 링크를 열어 주세요.')
+    } else if (error) {
+      $('edit-status').textContent = '일정을 삭제하지 못했어요. 다시 시도해 주세요.'
+    } else if (data) {
+      editor.close()
+      await refresh()
+      orderStatus.textContent = '공유 일정에서 삭제했어요.'
+    } else {
+      await refresh()
+      const latest = rows.get(edit.id)
+      if (latest) {
+        $('edit-status').textContent = '다른 기기에서 먼저 변경했어요. 최신 일정을 확인해 주세요.'
+        $('latest').hidden = false
+        deleteSlot.disabled = true
+      } else {
+        editor.close()
+        orderStatus.textContent = '이미 삭제된 일정이에요.'
+      }
+      deleteConfirmation.hidden = true
+    }
+  } finally {
+    saving = false
+    confirmDelete.disabled = false
+    $('cancel-delete').disabled = false
+    $('cancel').disabled = false
+    $('save').disabled = !$('latest').hidden
+  }
+})
 $('cancel').addEventListener('click', () => editor.close())
 editor.addEventListener('cancel', (event) => {
   if (saving) event.preventDefault()
@@ -340,6 +515,7 @@ $('edit-form').addEventListener('submit', async (event) => {
   const day = Number($('slot-day').value)
   saving = true
   $('save').disabled = true
+  deleteSlot.disabled = true
   $('cancel').disabled = true
   $('edit-status').textContent = '공유 저장 중…'
   try {
@@ -365,6 +541,7 @@ $('edit-form').addEventListener('submit', async (event) => {
   } finally {
     saving = false
     $('save').disabled = !$('latest').hidden
+    deleteSlot.disabled = !$('latest').hidden
     $('cancel').disabled = false
   }
 })
