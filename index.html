@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <title>삿포로 겨울 여행</title>
   <link rel="stylesheet" href="./style.css?v=mobile-layout-1">
-  <script type="module" src="./app.js?v=reservation-red-1"></script>
+  <script type="module" src="./app.js?v=flight-summary-1"></script>
 </head>
 <body>
   <header class="trip-top">
@@ -17,6 +17,7 @@
         <button id="print" type="button" hidden>🖨️ 일정표 인쇄 / PDF 저장</button>
       </div>
       <section id="flights" class="flights" aria-label="항공 일정" hidden></section>
+      <p id="flight-backup-note" class="muted" hidden>저장된 항공편 시간 · 공유 일정 연결 대기 중</p>
       <nav id="date-tabs" role="tablist" aria-label="여행 날짜"></nav>
     </div>
   </header>

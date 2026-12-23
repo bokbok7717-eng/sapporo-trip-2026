@@ -20,6 +20,7 @@ const status = $('status')
 const shareButton = $('share')
 const addButton = $('add')
 const flightSection = $('flights')
+const flightBackupNote = $('flight-backup-note')
 const printButton = $('print')
 const flights = [
   ['outbound', '출발', '나리타 NRT', '신치토세 CTS'],
@@ -28,6 +29,12 @@ const flights = [
 const linkStorage = 'sapporo-trip-share'
 const panels = []
 let shareKey
+let backupFlights
+// The backup uses the same access key as the shared itinerary.
+const flightBackup = {
+  "iv": "fhrw9oe/HtFBGtiW",
+  "ciphertext": "wFeDUQ6DhPp/gQaP5K9HsWAZLeo5YSFohGNGYtW/jDdtHBsO0bGvGVEX13ryktEkS9pPgX5zGLi6XIHDTw8zgZ0+6jUwe612RI1zw3svNIHXOINuUFJ8o1QLMd8iuRhoqFD+9/u3UMkjzaEKbqJ6TNi6FLEuHwIn+fTEgzl0fJQ4e+0="
+}
 let rows = new Map()
 let ready = false
 let activeDay = 0
@@ -54,10 +61,36 @@ function toMinutes(value) {
   return hours * 60 + minutes
 }
 
+async function loadFlightBackup(accessKey) {
+  try {
+    const encoder = new TextEncoder()
+    const fromBase64 = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0))
+    const secret = Uint8Array.from(accessKey.match(/../g), (hex) => parseInt(hex, 16))
+    const seed = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey'])
+    const key = await crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('sapporo-trip-2026'), info: encoder.encode('flight-summary-v1') },
+      seed,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt'],
+    )
+    const decoded = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64(flightBackup.iv) },
+      key,
+      fromBase64(flightBackup.ciphertext),
+    )
+    if (shareKey !== accessKey || ready) return
+    backupFlights = JSON.parse(new TextDecoder().decode(decoded))
+    renderFlights()
+  } catch {
+    // A different or invalid sharing key cannot open this backup.
+  }
+}
+
 function renderFlights() {
   flightSection.replaceChildren()
   for (const [id, label, from, to] of flights) {
-    const row = rows.get(id)
+    const row = rows.get(id) ?? (!ready ? backupFlights?.[id] : null)
     if (!row) continue
     const [date, weekday] = days[row.day_index]
     const [month, day] = date.split('/').map(Number)
@@ -77,6 +110,8 @@ function renderFlights() {
     card.append(head, path)
     flightSection.append(card)
   }
+  flightSection.hidden = !flightSection.childElementCount
+  flightBackupNote.hidden = ready || flightSection.hidden
 }
 
 function selectDay(index, focus = false) {
@@ -251,13 +286,13 @@ async function requestTrip(action, args = {}) {
 
 function requireLink(message) {
   shareKey = undefined
+  backupFlights = undefined
   try { sessionStorage.removeItem(linkStorage) } catch {}
   rows.clear()
   ready = false
   shareButton.hidden = true
   addButton.hidden = true
   printButton.hidden = true
-  flightSection.hidden = true
   if (editor.open) editor.close()
   emptyMessage = message
   status.textContent = message
@@ -286,7 +321,6 @@ async function refresh() {
   shareButton.hidden = false
   addButton.hidden = false
   printButton.hidden = false
-  flightSection.hidden = false
   if (changed) render()
   status.textContent = '공유 일정 연결됨 · 변경사항 자동으로 받는 중'
   return true
@@ -369,6 +403,7 @@ function start() {
     return
   }
   shareKey = key
+  void loadFlightBackup(key)
   status.textContent = '공유 일정을 불러오는 중이에요.'
   void refresh()
   setInterval(() => { if (!document.hidden && !saving) void refresh() }, 4000)
