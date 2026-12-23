@@ -9,6 +9,7 @@ const days = [
 const reservations = {
   unknown: '예약 전',
   pending: '예약 전',
+  available: '예약 가능',
   confirmed: '예약 완료',
   unavailable: '예약 불가',
 }
@@ -392,7 +393,9 @@ function openEditor(row) {
   $('slot-place').value = row?.map_query ?? ''
   $('slot-details').value = row?.details ?? ''
   $('slot-tentative').checked = row?.tentative ?? false
-  $('reservation').value = ['confirmed', 'unavailable'].includes(row?.reservation) ? row.reservation : 'pending'
+  const reservation = $('reservation')
+  const hasReservation = Array.from(reservation.options).some((option) => option.value === row?.reservation)
+  reservation.value = hasReservation ? row.reservation : 'pending'
   $('edit-status').textContent = ''
   $('latest').hidden = true
   deleteSlot.hidden = !row
