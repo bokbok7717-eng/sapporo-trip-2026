@@ -26,6 +26,10 @@ const addButton = $('add')
 const flightSection = $('flights')
 const flightBackupNote = $('flight-backup-note')
 const printButton = $('print')
+const ticketDialog = $('noria-ticket')
+const ticketStatus = $('ticket-status')
+const ticketLinks = [$('ticket-open'), $('ticket-save')]
+let ticketRequest = 0
 const flights = [
   ['outbound', '출발', '나리타 NRT', '신치토세 CTS'],
   ['return', '귀국', '신치토세 CTS', '나리타 NRT'],
@@ -223,6 +227,12 @@ function render() {
       if (row.title && (!row.tentative || row.map_query)) title.append(mapLink(row, index))
       content.append(title)
       if (row.details) content.append(make('p', row.details))
+      if (row.id === 'noria') {
+        const ticket = make('button', '입장권 PDF', 'ticket-button')
+        ticket.type = 'button'
+        ticket.addEventListener('click', openNoriaTicket)
+        content.append(ticket)
+      }
       const badges = make('div', '', 'slot-badges')
       if (row.title && reservations[row.reservation]) {
         const badge = make('span', reservations[row.reservation], 'badge')
@@ -459,6 +469,41 @@ async function requestTrip(action, args = {}) {
   }
 }
 
+function clearNoriaTicket() {
+  ticketRequest++
+  for (const link of ticketLinks) {
+    link.hidden = true
+    link.removeAttribute('href')
+  }
+}
+
+async function openNoriaTicket() {
+  if (!shareKey || ticketDialog.open) return
+  clearNoriaTicket()
+  const request = ticketRequest
+  ticketStatus.textContent = '원본 PDF를 불러오는 중이에요…'
+  ticketDialog.showModal()
+  try {
+    const { data, error } = await requestTrip('sapporo_read_attachment', { requested_slot: 'noria' })
+    if (ticketRequest !== request) return
+    if (error || typeof data !== 'string') throw new Error('PDF unavailable')
+    const url = new URL(data)
+    if (url.origin !== new URL(supabaseUrl).origin ||
+        url.pathname !== '/storage/v1/object/sign/trip-tickets/noria-ticket.pdf' ||
+        !url.searchParams.get('token')) throw new Error('Invalid PDF URL')
+    ticketLinks[0].href = url.href
+    url.searchParams.set('download', 'noria-ticket.pdf')
+    ticketLinks[1].href = url.href
+    for (const link of ticketLinks) link.hidden = false
+    ticketStatus.textContent = '입장권 원본을 열거나 휴대폰에 저장할 수 있어요.'
+  } catch {
+    if (ticketRequest === request) ticketStatus.textContent = 'PDF를 열지 못했어요. 닫고 다시 시도해 주세요.'
+  }
+}
+
+$('ticket-close').addEventListener('click', () => ticketDialog.close())
+ticketDialog.addEventListener('close', clearNoriaTicket)
+
 function requireLink(message) {
   shareKey = undefined
   backupFlights = undefined
@@ -469,6 +514,7 @@ function requireLink(message) {
   addButton.hidden = true
   printButton.hidden = true
   if (editor.open) editor.close()
+  if (ticketDialog.open) ticketDialog.close()
   emptyMessage = message
   status.textContent = message
   render()

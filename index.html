@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>삿포로 겨울 여행</title>
-  <link rel="stylesheet" href="./style.css?v=organize-1">
-  <script type="module" src="./app.js?v=organize-1"></script>
+  <link rel="stylesheet" href="./style.css?v=noria-ticket-1">
+  <script type="module" src="./app.js?v=noria-ticket-1"></script>
 </head>
 <body>
   <header class="trip-top">
@@ -69,6 +69,16 @@
         </div>
       </div>
     </form>
+  </dialog>
+  <dialog id="noria-ticket" aria-labelledby="ticket-title">
+    <h2 id="ticket-title">노리아 관람차 입장권</h2>
+    <p>현장에서 PDF 첫 페이지의 QR 패스를 보여주세요.</p>
+    <p id="ticket-status" role="status"></p>
+    <div class="actions">
+      <button type="button" id="ticket-close">닫기</button>
+      <a class="ticket-link" id="ticket-save" rel="noreferrer" hidden>원본 PDF 저장</a>
+      <a class="ticket-link" id="ticket-open" target="_blank" rel="noopener noreferrer" hidden>원본 PDF 열기</a>
+    </div>
   </dialog>
 </body>
 </html>
